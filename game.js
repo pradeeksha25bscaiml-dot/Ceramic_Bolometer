@@ -1,0 +1,1005 @@
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  // UI elements
+  const hud = document.getElementById('hud');
+  const hudStage = document.getElementById('hudStage');
+  const hudPhotons = document.getElementById('hudPhotons');
+  const hudScore = document.getElementById('hudScore');
+  const hudTemp = document.getElementById('hudTemp');
+  const tempFill = document.getElementById('tempFill');
+  const hpPips = Array.from(document.querySelectorAll('#hpPips .pip'));
+
+  const overlayTitle = document.getElementById('overlayTitle');
+  const overlayClear = document.getElementById('overlayClear');
+  const overlayVictory = document.getElementById('overlayVictory');
+  const overlayGameOver = document.getElementById('overlayGameOver');
+  const touchControls = document.getElementById('touchControls');
+
+  const btnStart = document.getElementById('btnStart');
+  const btnNext = document.getElementById('btnNext');
+  const btnPlayAgain = document.getElementById('btnPlayAgain');
+  const btnRetry = document.getElementById('btnRetry');
+  const btnMute = document.getElementById('btnMute');
+  const btnRestart = document.getElementById('btnRestart');
+
+  // Procedural Web Audio Synthesizer
+  const sfx = (() => {
+    let audioCtx = null;
+    let muted = false;
+
+    function ensure() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function tone(freq, duration, type = 'sine', vol = 0.08, slideTo = null) {
+      if (muted) return;
+      ensure();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+      }
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    return {
+      toggleMute() {
+        muted = !muted;
+        btnMute.textContent = muted ? '🔇' : '🔊';
+        return muted;
+      },
+      jump() { tone(240, 0.12, 'triangle', 0.09, 520); },
+      dash() { tone(420, 0.16, 'sawtooth', 0.05, 160); },
+      photon() {
+        tone(660, 0.09, 'sine', 0.08, 990);
+        setTimeout(() => tone(990, 0.1, 'sine', 0.05, 1320), 40);
+      },
+      checkpoint() {
+        tone(523.25, 0.12, 'triangle', 0.08);
+        setTimeout(() => tone(659.25, 0.14, 'triangle', 0.08), 80);
+        setTimeout(() => tone(783.99, 0.2, 'triangle', 0.08), 160);
+      },
+      hurt() { tone(180, 0.26, 'sawtooth', 0.1, 65); },
+      clear() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          setTimeout(() => tone(f, 0.22, 'triangle', 0.09), i * 85);
+        });
+      },
+      cool() { tone(900, 0.06, 'sine', 0.025, 600); },
+    };
+  })();
+
+  // Virtual resolution
+  const VW = 960;
+  const VH = 540;
+
+  // Game Constants
+  const GRAVITY = 1520;
+  const MOVE_ACCEL = 2600;
+  const MAX_SPEED = 290;
+  const FRICTION = 0.82;
+  const AIR_DRAG = 0.91;
+  const JUMP_VEL = -585;
+  const COYOTE_TIME = 0.12;
+  const JUMP_BUFFER = 0.12;
+  const DASH_SPEED = 620;
+  const DASH_DURATION = 0.16;
+  const DASH_COOLDOWN = 0.55;
+
+  // Handcrafted Levels
+  const LEVELS = [
+    {
+      name: 'Substrate Array',
+      width: 2400,
+      height: 620,
+      spawn: { x: 80, y: 380 },
+      goal: { x: 2210, y: 200 },
+      platforms: [
+        { x: 0, y: 460, w: 380, h: 160, type: 'solid' },
+        { x: 450, y: 410, w: 180, h: 22, type: 'bridge' },
+        { x: 700, y: 350, w: 220, h: 26, type: 'solid' },
+        { x: 980, y: 350, w: 170, h: 22, type: 'cool' },
+        { x: 1220, y: 310, w: 160, h: 22, type: 'bridge' },
+        { x: 1450, y: 270, w: 220, h: 26, type: 'solid' },
+        { x: 1730, y: 330, w: 170, h: 22, type: 'moving', vx: 0, vy: -1, range: 90, speed: 65 },
+        { x: 1960, y: 260, w: 120, h: 22, type: 'bridge' },
+        { x: 2130, y: 260, w: 270, h: 360, type: 'solid' },
+        // Optional high bonus ledge
+        { x: 760, y: 210, w: 130, h: 18, type: 'bridge' },
+      ],
+      photons: [
+        { x: 260, y: 415 }, { x: 540, y: 355 }, { x: 780, y: 300 },
+        { x: 825, y: 165 }, { x: 1065, y: 300 }, { x: 1300, y: 255 },
+        { x: 1560, y: 220 }, { x: 1815, y: 190 }, { x: 2020, y: 210 },
+      ],
+      lasers: [
+        { x: 1540, y: 120, w: 14, h: 150, period: 2.8, phase: 0, activeRatio: 0.45 },
+      ],
+      checkpoints: [
+        { x: 1065, y: 350 },
+      ],
+    },
+    {
+      name: 'Micro-Bridge Cavity',
+      width: 2650,
+      height: 640,
+      spawn: { x: 80, y: 420 },
+      goal: { x: 2470, y: 190 },
+      platforms: [
+        { x: 0, y: 480, w: 300, h: 160, type: 'solid' },
+        { x: 370, y: 430, w: 140, h: 22, type: 'bridge' },
+        { x: 580, y: 380, w: 150, h: 22, type: 'moving', vx: 1, vy: 0, range: 110, speed: 85 },
+        { x: 880, y: 330, w: 200, h: 26, type: 'cool' },
+        { x: 1150, y: 330, w: 160, h: 22, type: 'hot' },
+        { x: 1380, y: 270, w: 150, h: 22, type: 'bridge' },
+        { x: 1600, y: 270, w: 200, h: 26, type: 'solid' },
+        { x: 1870, y: 340, w: 150, h: 22, type: 'cool' },
+        { x: 2080, y: 290, w: 150, h: 22, type: 'moving', vx: 0, vy: -1, range: 100, speed: 80 },
+        { x: 2320, y: 250, w: 330, h: 390, type: 'solid' },
+        // Mid bonus bridge
+        { x: 1160, y: 190, w: 140, h: 18, type: 'bridge' },
+      ],
+      photons: [
+        { x: 230, y: 435 }, { x: 440, y: 375 }, { x: 650, y: 325 },
+        { x: 980, y: 280 }, { x: 1230, y: 145 }, { x: 1455, y: 215 },
+        { x: 1700, y: 220 }, { x: 1945, y: 285 }, { x: 2155, y: 190 },
+        { x: 2380, y: 200 },
+      ],
+      lasers: [
+        { x: 940, y: 160, w: 14, h: 170, period: 2.5, phase: 0.2, activeRatio: 0.48 },
+        { x: 1680, y: 100, w: 14, h: 170, period: 2.2, phase: 1.0, activeRatio: 0.45 },
+        { x: 1760, y: 100, w: 14, h: 170, period: 2.2, phase: 2.1, activeRatio: 0.45 },
+      ],
+      checkpoints: [
+        { x: 980, y: 330 },
+        { x: 1945, y: 340 },
+      ],
+    },
+    {
+      name: 'Focal Plane Core',
+      width: 2850,
+      height: 660,
+      spawn: { x: 75, y: 440 },
+      goal: { x: 2670, y: 180 },
+      platforms: [
+        { x: 0, y: 500, w: 280, h: 160, type: 'solid' },
+        { x: 350, y: 440, w: 130, h: 22, type: 'hot' },
+        { x: 550, y: 380, w: 130, h: 22, type: 'bridge' },
+        { x: 760, y: 320, w: 170, h: 26, type: 'cool' },
+        { x: 1010, y: 320, w: 140, h: 22, type: 'moving', vx: 1, vy: 0, range: 115, speed: 100 },
+        { x: 1330, y: 260, w: 130, h: 22, type: 'bridge' },
+        { x: 1530, y: 320, w: 150, h: 22, type: 'hot' },
+        { x: 1750, y: 260, w: 180, h: 26, type: 'cool' },
+        { x: 2010, y: 260, w: 130, h: 22, type: 'bridge' },
+        { x: 2220, y: 320, w: 140, h: 22, type: 'moving', vx: 0, vy: -1, range: 120, speed: 95 },
+        { x: 2480, y: 240, w: 370, h: 420, type: 'solid' },
+      ],
+      photons: [
+        { x: 210, y: 455 }, { x: 415, y: 385 }, { x: 615, y: 325 },
+        { x: 845, y: 270 }, { x: 1080, y: 265 }, { x: 1395, y: 205 },
+        { x: 1605, y: 265 }, { x: 1840, y: 210 }, { x: 2075, y: 205 },
+        { x: 2290, y: 200 }, { x: 2560, y: 190 },
+      ],
+      lasers: [
+        { x: 610, y: 210, w: 14, h: 170, period: 2.1, phase: 0, activeRatio: 0.48 },
+        { x: 1390, y: 90, w: 14, h: 170, period: 2.0, phase: 0.7, activeRatio: 0.5 },
+        { x: 1820, y: 90, w: 14, h: 170, period: 1.9, phase: 0.3, activeRatio: 0.45 },
+        { x: 1890, y: 90, w: 14, h: 170, period: 1.9, phase: 1.2, activeRatio: 0.45 },
+        { x: 2070, y: 90, w: 14, h: 170, period: 2.2, phase: 0.5, activeRatio: 0.48 },
+      ],
+      checkpoints: [
+        { x: 845, y: 320 },
+        { x: 1840, y: 260 },
+      ],
+    },
+  ];
+
+  // Runtime State
+  let mode = 'title'; // title | playing | clear | victory | gameover
+  let stageIndex = 0;
+  let score = 0;
+  let totalPhotonsCollected = 0;
+  let totalPhotonsAll = LEVELS.reduce((acc, l) => acc + l.photons.length, 0);
+  let level = null;
+  let time = 0;
+  let lastTs = 0;
+  let camX = 0;
+  let camY = 0;
+  let shake = 0;
+  let particles = [];
+  let bgStars = Array.from({ length: 48 }, () => ({
+    x: Math.random() * 1400,
+    y: Math.random() * 540,
+    r: 1 + Math.random() * 2.2,
+    a: 0.12 + Math.random() * 0.25,
+    s: 0.15 + Math.random() * 0.35,
+  }));
+
+  const player = {
+    x: 0,
+    y: 0,
+    w: 32,
+    h: 32,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    onGround: false,
+    coyote: 0,
+    jumpBuffer: 0,
+    dashTimer: 0,
+    dashCooldown: 0,
+    dashDir: 1,
+    temp: 24, // 0..100
+    hp: 3,
+    invuln: 0,
+    squashX: 1,
+    squashY: 1,
+    checkpoint: { x: 80, y: 380 },
+    trail: [],
+    coolTick: 0,
+  };
+
+  // Input State
+  const keys = {
+    left: false,
+    right: false,
+    jump: false,
+    jumpPressed: false,
+    dashPressed: false,
+  };
+
+  function handleKey(e, down) {
+    const k = e.code;
+    if (['ArrowLeft', 'KeyA'].includes(k)) keys.left = down;
+    if (['ArrowRight', 'KeyD'].includes(k)) keys.right = down;
+    if (['Space', 'ArrowUp', 'KeyW'].includes(k)) {
+      if (down && !keys.jump) keys.jumpPressed = true;
+      keys.jump = down;
+      if (mode === 'playing') e.preventDefault();
+    }
+    if (['ShiftLeft', 'ShiftRight', 'KeyX', 'KeyK'].includes(k)) {
+      if (down) keys.dashPressed = true;
+    }
+    if (down && k === 'KeyR' && mode === 'playing') {
+      loadStage(stageIndex, false);
+    }
+    if (down && k === 'KeyM') {
+      sfx.toggleMute();
+    }
+  }
+
+  window.addEventListener('keydown', (e) => handleKey(e, true));
+  window.addEventListener('keyup', (e) => handleKey(e, false));
+
+  // Touch bindings
+  function bindTouch(id, onDown, onUp) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      onDown();
+    });
+    el.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      if (onUp) onUp();
+    });
+    el.addEventListener('pointercancel', () => {
+      if (onUp) onUp();
+    });
+  }
+  bindTouch('tLeft', () => { keys.left = true; }, () => { keys.left = false; });
+  bindTouch('tRight', () => { keys.right = true; }, () => { keys.right = false; });
+  bindTouch('tJump', () => { keys.jump = true; keys.jumpPressed = true; }, () => { keys.jump = false; });
+  bindTouch('tDash', () => { keys.dashPressed = true; });
+
+  // Button listeners
+  btnStart.addEventListener('click', () => {
+    score = 0;
+    totalPhotonsCollected = 0;
+    stageIndex = 0;
+    player.hp = 3;
+    loadStage(0, true);
+    setMode('playing');
+  });
+
+  btnNext.addEventListener('click', () => {
+    stageIndex += 1;
+    if (stageIndex >= LEVELS.length) {
+      setMode('victory');
+    } else {
+      loadStage(stageIndex, true);
+      setMode('playing');
+    }
+  });
+
+  btnPlayAgain.addEventListener('click', () => {
+    score = 0;
+    totalPhotonsCollected = 0;
+    stageIndex = 0;
+    player.hp = 3;
+    loadStage(0, true);
+    setMode('playing');
+  });
+
+  btnRetry.addEventListener('click', () => {
+    player.hp = 3;
+    loadStage(stageIndex, true);
+    setMode('playing');
+  });
+
+  btnMute.addEventListener('click', () => sfx.toggleMute());
+  btnRestart.addEventListener('click', () => {
+    if (mode === 'playing') loadStage(stageIndex, false);
+  });
+
+  function setMode(next) {
+    mode = next;
+    overlayTitle.classList.toggle('hidden', next !== 'title');
+    overlayClear.classList.toggle('hidden', next !== 'clear');
+    overlayVictory.classList.toggle('hidden', next !== 'victory');
+    overlayGameOver.classList.toggle('hidden', next !== 'gameover');
+    hud.classList.toggle('hidden', next === 'title');
+    const isTouch = window.matchMedia('(max-width: 720px)').matches;
+    touchControls.classList.toggle('hidden', !(next === 'playing' && isTouch));
+
+    if (next === 'clear') {
+      document.getElementById('clearTitle').textContent = `Stage 0${stageIndex + 1} Complete`;
+      document.getElementById('clearPhotons').textContent = `${level.collected}/${level.photons.length}`;
+      document.getElementById('clearTemp').textContent = `${Math.round(player.temp)}%`;
+      document.getElementById('clearScore').textContent = `${score}`;
+    } else if (next === 'victory') {
+      document.getElementById('victoryScore').textContent = `${score}`;
+      document.getElementById('victoryPhotons').textContent = `${totalPhotonsCollected}/${totalPhotonsAll}`;
+    } else if (next === 'gameover') {
+      document.getElementById('overScore').textContent = `${score}`;
+      document.getElementById('overStage').textContent = `0${stageIndex + 1}/0${LEVELS.length}`;
+    }
+  }
+
+  function loadStage(idx, resetHp) {
+    const src = LEVELS[idx];
+    level = {
+      name: src.name,
+      width: src.width,
+      height: src.height,
+      spawn: { ...src.spawn },
+      goal: { ...src.goal },
+      platforms: src.platforms.map((p) => ({
+        ...p,
+        baseX: p.x,
+        baseY: p.y,
+        dip: 0,
+        dx: 0,
+        dy: 0,
+      })),
+      photons: src.photons.map((pt, i) => ({
+        x: pt.x,
+        y: pt.y,
+        collected: false,
+        phase: i * 0.7,
+      })),
+      lasers: src.lasers.map((l) => ({ ...l, active: false })),
+      checkpoints: src.checkpoints.map((c) => ({ ...c, active: false })),
+      collected: 0,
+    };
+    player.checkpoint = { ...src.spawn };
+    if (resetHp) player.hp = 3;
+    respawnPlayer(true);
+    particles = [];
+    camX = 0;
+    camY = 0;
+    updateHud();
+  }
+
+  function respawnPlayer(fullReset = false) {
+    player.x = player.checkpoint.x;
+    player.y = player.checkpoint.y;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = false;
+    player.dashTimer = 0;
+    player.dashCooldown = 0;
+    player.temp = fullReset ? 24 : 30;
+    player.invuln = 1.0;
+    player.trail = [];
+    player.squashX = 1;
+    player.squashY = 1;
+  }
+
+  function spawnParticles(x, y, count, color, speed = 160, size = 3.5) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.3 + Math.random() * 0.9) * speed;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 40,
+        life: 0.3 + Math.random() * 0.35,
+        maxLife: 0.65,
+        color,
+        size: size * (0.6 + Math.random() * 0.7),
+      });
+    }
+  }
+
+  function hurtPlayer(reason = 'overload') {
+    if (player.invuln > 0) return;
+    sfx.hurt();
+    shake = 10;
+    player.hp -= 1;
+    spawnParticles(player.x + player.w / 2, player.y + player.h / 2, 22, '#fb7185', 220, 4.5);
+    if (player.hp <= 0) {
+      updateHud();
+      setMode('gameover');
+    } else {
+      respawnPlayer(false);
+      updateHud();
+    }
+    if (reason === 'fall') {
+      player.temp = 26;
+    }
+  }
+
+  function aabb(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  function updateHud() {
+    if (!level) return;
+    hudStage.textContent = `0${stageIndex + 1}/0${LEVELS.length}`;
+    hudPhotons.textContent = `${level.collected}/${level.photons.length}`;
+    hudScore.textContent = `${score}`;
+    const t = Math.round(player.temp);
+    hudTemp.textContent = `${t}%`;
+    tempFill.style.width = `${Math.max(4, Math.min(100, t))}%`;
+    hpPips.forEach((pip, i) => {
+      pip.classList.toggle('active', i < player.hp);
+    });
+  }
+
+  function update(dt) {
+    time += dt;
+    if (shake > 0) shake = Math.max(0, shake - dt * 28);
+
+    // Update particles always
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 420 * dt;
+    }
+
+    if (mode !== 'playing' || !level) return;
+
+    // Update moving platforms & bridge dips
+    for (const pl of level.platforms) {
+      const prevX = pl.x;
+      const prevY = pl.y;
+      if (pl.type === 'moving') {
+        const s = Math.sin(time * (pl.speed / pl.range)) * pl.range;
+        pl.x = pl.baseX + (pl.vx || 0) * s;
+        pl.y = pl.baseY + (pl.vy || 0) * s;
+      }
+      pl.dx = pl.x - prevX;
+      pl.dy = pl.y - prevY;
+      pl.dip *= 0.84;
+    }
+
+    // Update lasers
+    for (const l of level.lasers) {
+      const cyc = ((time + l.phase) % l.period) / l.period;
+      l.active = cyc < l.activeRatio;
+      l.warning = !l.active && cyc > l.activeRatio - 0.14 || (!l.active && cyc > 0.84);
+    }
+
+    // Timers
+    if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
+    if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+    if (player.coyote > 0) player.coyote -= dt;
+    if (player.jumpBuffer > 0) player.jumpBuffer -= dt;
+
+    if (keys.jumpPressed) {
+      player.jumpBuffer = JUMP_BUFFER;
+      keys.jumpPressed = false;
+    }
+
+    // Dash trigger
+    if (keys.dashPressed) {
+      keys.dashPressed = false;
+      if (player.dashCooldown <= 0 && player.temp < 92) {
+        player.dashTimer = DASH_DURATION;
+        player.dashCooldown = DASH_COOLDOWN;
+        player.dashDir = (keys.left ? -1 : keys.right ? 1 : player.facing);
+        player.temp = Math.min(100, player.temp + 6);
+        player.squashX = 1.35;
+        player.squashY = 0.72;
+        sfx.dash();
+        spawnParticles(player.x + player.w / 2, player.y + player.h / 2, 10, '#fbbf24', 150, 3);
+      }
+    }
+
+    // Movement
+    if (player.dashTimer > 0) {
+      player.dashTimer -= dt;
+      player.vx = player.dashDir * DASH_SPEED;
+      player.vy = 0;
+      player.trail.push({ x: player.x, y: player.y, alpha: 0.7 });
+    } else {
+      let dir = 0;
+      if (keys.left) dir -= 1;
+      if (keys.right) dir += 1;
+      if (dir !== 0) {
+        player.facing = dir;
+        player.vx += dir * MOVE_ACCEL * dt;
+      } else {
+        player.vx *= player.onGround ? FRICTION : AIR_DRAG;
+      }
+      if (Math.abs(player.vx) > MAX_SPEED) {
+        player.vx = Math.sign(player.vx) * MAX_SPEED;
+      }
+      if (Math.abs(player.vx) < 4) player.vx = 0;
+
+      // Variable jump height
+      player.vy += GRAVITY * dt;
+      if (!keys.jump && player.vy < -210) {
+        player.vy *= 0.88;
+      }
+    }
+
+    // Jump execution (coyote + buffer)
+    if (player.jumpBuffer > 0 && player.coyote > 0) {
+      player.vy = JUMP_VEL;
+      player.onGround = false;
+      player.coyote = 0;
+      player.jumpBuffer = 0;
+      player.dashTimer = 0;
+      player.squashX = 0.74;
+      player.squashY = 1.3;
+      sfx.jump();
+      spawnParticles(player.x + player.w / 2, player.y + player.h, 6, '#38bdf8', 90, 2.5);
+    }
+
+    // Move & resolve X
+    player.x += player.vx * dt;
+    player.x = Math.max(0, Math.min(level.width - player.w, player.x));
+    for (const pl of level.platforms) {
+      const box = { x: pl.x, y: pl.y + pl.dip, w: pl.w, h: pl.h };
+      if (aabb(player, box)) {
+        if (player.vx > 0) player.x = box.x - player.w;
+        else if (player.vx < 0) player.x = box.x + box.w;
+        player.vx = 0;
+      }
+    }
+
+    // Move & resolve Y
+    const wasGround = player.onGround;
+    player.onGround = false;
+    player.y += player.vy * dt;
+    let standingPlatform = null;
+
+    for (const pl of level.platforms) {
+      const box = { x: pl.x, y: pl.y + pl.dip, w: pl.w, h: pl.h };
+      if (aabb(player, box)) {
+        if (player.vy >= 0 && player.y + player.h - player.vy * dt <= box.y + 18) {
+          player.y = box.y - player.h;
+          if (!wasGround && player.vy > 220) {
+            player.squashX = 1.24;
+            player.squashY = 0.78;
+            if (pl.type === 'bridge') pl.dip = 6;
+          }
+          player.vy = 0;
+          player.onGround = true;
+          standingPlatform = pl;
+          if (pl.type === 'moving') {
+            player.x += pl.dx;
+          }
+        } else if (player.vy < 0 && player.y - player.vy * dt >= box.y + box.h - 14) {
+          player.y = box.y + box.h;
+          player.vy = 0;
+        }
+      }
+    }
+
+    if (player.onGround) {
+      player.coyote = COYOTE_TIME;
+    }
+
+    // Thermal physics based on surface
+    if (standingPlatform && standingPlatform.type === 'cool') {
+      player.temp = Math.max(12, player.temp - 34 * dt);
+      player.coolTick += dt;
+      if (player.coolTick > 0.14) {
+        player.coolTick = 0;
+        spawnParticles(player.x + Math.random() * player.w, player.y + player.h, 1, '#38bdf8', 50, 2.5);
+        if (player.temp > 15) sfx.cool();
+      }
+    } else if (standingPlatform && standingPlatform.type === 'hot') {
+      player.temp += 30 * dt;
+      if (Math.random() < 0.35) {
+        spawnParticles(player.x + Math.random() * player.w, player.y + player.h, 1, '#fb7185', 60, 2.5);
+      }
+    } else {
+      // Gentle ambient drift toward room temp (24%)
+      if (player.temp > 24) player.temp = Math.max(24, player.temp - 3.5 * dt);
+    }
+
+    if (player.temp >= 100) {
+      hurtPlayer('overload');
+      return;
+    }
+
+    // Pit fall
+    if (player.y > level.height + 60) {
+      hurtPlayer('fall');
+      return;
+    }
+
+    // Collect IR Photons
+    for (const pt of level.photons) {
+      if (pt.collected) continue;
+      const dx = (player.x + player.w / 2) - pt.x;
+      const dy = (player.y + player.h / 2) - pt.y;
+      if (dx * dx + dy * dy < 28 * 28) {
+        pt.collected = true;
+        level.collected += 1;
+        totalPhotonsCollected += 1;
+        score += 100;
+        player.temp = Math.min(96, player.temp + 4);
+        sfx.photon();
+        spawnParticles(pt.x, pt.y, 12, '#fbbf24', 140, 3);
+      }
+    }
+
+    // Checkpoints
+    for (const cp of level.checkpoints) {
+      if (cp.active) continue;
+      const box = { x: cp.x - 18, y: cp.y - 54, w: 36, h: 54 };
+      if (aabb(player, box)) {
+        cp.active = true;
+        player.checkpoint = { x: cp.x - player.w / 2, y: cp.y - player.h - 4 };
+        score += 150;
+        sfx.checkpoint();
+        spawnParticles(cp.x, cp.y - 36, 16, '#2dd4bf', 150, 3.5);
+      }
+    }
+
+    // Lasers
+    for (const l of level.lasers) {
+      if (!l.active) continue;
+      if (player.dashTimer > 0) continue; // Thermal dash briefly phases through beam
+      if (aabb(player, l)) {
+        player.temp += 50;
+        hurtPlayer('laser');
+        return;
+      }
+    }
+
+    // Goal terminal
+    const goalBox = { x: level.goal.x - 24, y: level.goal.y - 16, w: 58, h: 76 };
+    if (aabb(player, goalBox)) {
+      score += 300 + level.collected * 25;
+      sfx.clear();
+      spawnParticles(level.goal.x + 12, level.goal.y + 24, 30, '#2dd4bf', 240, 4.5);
+      setMode('clear');
+      updateHud();
+      return;
+    }
+
+    // Relax squash & stretch
+    player.squashX += (1 - player.squashX) * Math.min(1, dt * 14);
+    player.squashY += (1 - player.squashY) * Math.min(1, dt * 14);
+
+    // Trail decay
+    for (let i = player.trail.length - 1; i >= 0; i--) {
+      player.trail[i].alpha -= dt * 4;
+      if (player.trail[i].alpha <= 0) player.trail.splice(i, 1);
+    }
+
+    // Camera follow with look-ahead
+    const targetX = player.x + player.w / 2 + player.facing * 70 - VW / 2;
+    const targetY = player.y - VH * 0.56;
+    camX += (Math.max(0, Math.min(level.width - VW, targetX)) - camX) * Math.min(1, dt * 6);
+    camY += (Math.max(-40, Math.min(level.height - VH, targetY)) - camY) * Math.min(1, dt * 5);
+
+    updateHud();
+  }
+
+  function tempColor(t) {
+    if (t < 45) return '#38bdf8'; // cool cyan
+    if (t < 75) return '#fbbf24'; // warm gold
+    return '#fb7185'; // hot coral
+  }
+
+  function drawBackground() {
+    const grad = ctx.createLinearGradient(0, 0, 0, VH);
+    grad.addColorStop(0, '#091124');
+    grad.addColorStop(1, '#050811');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, VW, VH);
+
+    // Subtle wafer grid parallax
+    const gridSize = 48;
+    const ox = -((camX * 0.3) % gridSize);
+    const oy = -((camY * 0.3) % gridSize);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = ox; x < VW; x += gridSize) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, VH);
+    }
+    for (let y = oy; y < VH; y += gridSize) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(VW, y);
+    }
+    ctx.stroke();
+
+    // Floating IR bokeh particles
+    for (const s of bgStars) {
+      const sx = (s.x - camX * s.s + 1400) % 1400;
+      const sy = (s.y - camY * s.s * 0.4 + 540) % 540;
+      if (sx > VW + 10) continue;
+      ctx.fillStyle = `rgba(251, 191, 36, ${s.a * (0.7 + 0.3 * Math.sin(time * 2 + s.x))})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawPlatform(pl) {
+    const x = pl.x;
+    const y = pl.y + pl.dip;
+
+    if (pl.type === 'bridge') {
+      // Golden suspended micro-bridge legs
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 12, y + pl.h);
+      ctx.lineTo(x + 2, y + pl.h + 18);
+      ctx.moveTo(x + pl.w - 12, y + pl.h);
+      ctx.lineTo(x + pl.w - 2, y + pl.h + 18);
+      ctx.stroke();
+
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(x, y, pl.w, pl.h);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(x, y, pl.w, 4);
+    } else if (pl.type === 'cool') {
+      ctx.fillStyle = '#0c4a6e';
+      ctx.fillRect(x, y, pl.w, pl.h);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(x, y, pl.w, 5);
+      // Cooling fins
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+      for (let fx = x + 10; fx < x + pl.w - 10; fx += 18) {
+        ctx.fillRect(fx, y + 8, 6, pl.h - 10);
+      }
+    } else if (pl.type === 'hot') {
+      ctx.fillStyle = '#4c0519';
+      ctx.fillRect(x, y, pl.w, pl.h);
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(x, y, pl.w, 5);
+      // Glowing filament coils
+      ctx.strokeStyle = '#fda4af';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let fx = x + 10; fx < x + pl.w - 10; fx += 16) {
+        ctx.moveTo(fx, y + 10);
+        ctx.lineTo(fx + 8, y + pl.h - 5);
+      }
+      ctx.stroke();
+    } else if (pl.type === 'moving') {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(x, y, pl.w, pl.h);
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillRect(x, y, pl.w, 4);
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.5)';
+      ctx.strokeRect(x + 1, y + 1, pl.w - 2, pl.h - 2);
+    } else {
+      // Solid ceramic wafer substrate
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(x, y, pl.w, pl.h);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(x, y, pl.w, 5);
+      // Micro-circuit traces
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1.5;
+      for (let tx = x + 22; tx < x + pl.w - 16; tx += 46) {
+        ctx.beginPath();
+        ctx.moveTo(tx, y + 5);
+        ctx.lineTo(tx, y + Math.min(pl.h, 32));
+        ctx.lineTo(tx + 14, y + Math.min(pl.h, 32));
+        ctx.stroke();
+      }
+    }
+  }
+
+  function draw() {
+    drawBackground();
+    if (!level) return;
+
+    ctx.save();
+    const sx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    const sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+    ctx.translate(-camX + sx, -camY + sy);
+
+    // Platforms
+    for (const pl of level.platforms) drawPlatform(pl);
+
+    // Checkpoints
+    for (const cp of level.checkpoints) {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(cp.x - 3, cp.y - 52, 6, 52);
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y - 56, 9, 0, Math.PI * 2);
+      ctx.fillStyle = cp.active ? '#2dd4bf' : '#64748b';
+      ctx.shadowColor = cp.active ? '#2dd4bf' : 'transparent';
+      ctx.shadowBlur = cp.active ? 16 : 0;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    // Lasers
+    for (const l of level.lasers) {
+      // Emitter cap
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(l.x - 6, l.y - 10, l.w + 12, 10);
+      if (l.active) {
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.9)';
+        ctx.shadowColor = '#fb7185';
+        ctx.shadowBlur = 18;
+        ctx.fillRect(l.x + 2, l.y, l.w - 4, l.h);
+        ctx.fillStyle = '#ffe4e6';
+        ctx.fillRect(l.x + 5, l.y, l.w - 10, l.h);
+        ctx.shadowBlur = 0;
+      } else if (l.warning) {
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+        ctx.setLineDash([6, 6]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(l.x + l.w / 2, l.y);
+        ctx.lineTo(l.x + l.w / 2, l.y + l.h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    // IR Photons
+    for (const pt of level.photons) {
+      if (pt.collected) continue;
+      const bob = Math.sin(time * 4 + pt.phase) * 5;
+      const px = pt.x;
+      const py = pt.y + bob;
+      ctx.save();
+      ctx.shadowColor = '#fbbf24';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(px, py, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.arc(px - 2, py - 2, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      // Subtle IR ring
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.25 + 0.2 * Math.sin(time * 5 + pt.phase)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, 12 + Math.sin(time * 5 + pt.phase) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Goal Readout Terminal
+    const g = level.goal;
+    ctx.save();
+    ctx.shadowColor = '#2dd4bf';
+    ctx.shadowBlur = 22;
+    ctx.strokeStyle = '#2dd4bf';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(g.x - 16, g.y - 12, 48, 72);
+    ctx.fillStyle = 'rgba(45, 212, 191, 0.16)';
+    ctx.fillRect(g.x - 14, g.y - 10, 44, 68);
+    ctx.restore();
+    // Beacon pulse
+    const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+    ctx.fillStyle = `rgba(153, 246, 228, ${0.4 + 0.5 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(g.x + 8, g.y + 24, 10 + pulse * 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Player dash trail
+    for (const tr of player.trail) {
+      ctx.fillStyle = `rgba(251, 191, 36, ${tr.alpha * 0.45})`;
+      ctx.fillRect(tr.x, tr.y, player.w, player.h);
+    }
+
+    // Player: Ceramic Bolometer Sensor
+    const blink = player.invuln > 0 && Math.floor(time * 16) % 2 === 0;
+    if (!blink) {
+      const cx = player.x + player.w / 2;
+      const cy = player.y + player.h;
+      const glow = tempColor(player.temp);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(player.squashX, player.squashY);
+
+      // Ceramic body
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(-player.w / 2, -player.h, player.w, player.h);
+      ctx.shadowBlur = 0;
+
+      // Golden contact pads on sides
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(-player.w / 2, -player.h + 8, 4, 16);
+      ctx.fillRect(player.w / 2 - 4, -player.h + 8, 4, 16);
+
+      // Thermal absorber core
+      ctx.fillStyle = glow;
+      ctx.fillRect(-8, -player.h + 8, 16, 16);
+
+      // Cute sensor eyes
+      const eyeX = player.facing * 2;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-5 + eyeX, -player.h + 13, 3, 5);
+      ctx.fillRect(2 + eyeX, -player.h + 13, 3, 5);
+
+      ctx.restore();
+    }
+
+    // Particles
+    for (const p of particles) {
+      const a = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  function loop(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.033, (ts - lastTs) / 1000);
+    lastTs = ts;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Boot with Stage 1 visible behind the title card
+  loadStage(0, true);
+  setMode('title');
+  requestAnimationFrame(loop);
+})();

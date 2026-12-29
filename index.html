@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ceramic Bolometer — Thermal Platformer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="gameCanvas" width="960" height="540" aria-label="Ceramic Bolometer platform game canvas"></canvas>
+
+    <!-- HUD Overlay -->
+    <header id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-group">
+        <div class="hud-pill">
+          <span class="label">STAGE</span>
+          <span id="hudStage" class="value">01/03</span>
+        </div>
+        <div class="hud-pill">
+          <span class="label">PHOTONS</span>
+          <span id="hudPhotons" class="value">0/0</span>
+        </div>
+        <div class="hud-pill">
+          <span class="label">SCORE</span>
+          <span id="hudScore" class="value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-center">
+        <div class="hud-pill temp-pill">
+          <span class="label">ΔT</span>
+          <div class="temp-track">
+            <div id="tempFill" class="temp-fill"></div>
+          </div>
+          <span id="hudTemp" class="value temp-val">24%</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-pill integrity-pill" title="Sensor Integrity">
+          <span class="label">HP</span>
+          <div id="hpPips" class="hp-pips">
+            <span class="pip active"></span>
+            <span class="pip active"></span>
+            <span class="pip active"></span>
+          </div>
+        </div>
+        <button id="btnMute" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle sound">🔊</button>
+        <button id="btnRestart" class="icon-btn" type="button" title="Restart Stage (R)" aria-label="Restart stage">↻</button>
+      </div>
+    </header>
+
+    <!-- Title Screen -->
+    <section id="overlayTitle" class="overlay">
+      <div class="card title-card">
+        <div class="badge">THERMAL ARRAY SIM</div>
+        <h1>CERAMIC<br /><span>BOLOMETER</span></h1>
+        <p class="subtitle">
+          Absorb infrared photons, surf suspended micro-bridges, cool down on heat sinks, and deliver your thermal signal to the readout terminal.
+        </p>
+        <div class="controls-grid">
+          <div><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd><span>Move</span></div>
+          <div><kbd>W</kbd><kbd>↑</kbd><kbd>Space</kbd><span>Jump</span></div>
+          <div><kbd>Shift</kbd> or <kbd>X</kbd><span>Thermal Dash</span></div>
+          <div><kbd>R</kbd><span>Restart Stage</span></div>
+        </div>
+        <button id="btnStart" class="primary-btn" type="button">Power On Sensor</button>
+      </div>
+    </section>
+
+    <!-- Stage Clear Screen -->
+    <section id="overlayClear" class="overlay hidden">
+      <div class="card">
+        <div class="badge badge-teal">SIGNAL LOCKED</div>
+        <h2 id="clearTitle">Stage 01 Complete</h2>
+        <div class="stat-row">
+          <div class="stat">
+            <span class="label">PHOTONS</span>
+            <span id="clearPhotons" class="value">0/0</span>
+          </div>
+          <div class="stat">
+            <span class="label">ΔT READOUT</span>
+            <span id="clearTemp" class="value">0%</span>
+          </div>
+          <div class="stat">
+            <span class="label">SCORE</span>
+            <span id="clearScore" class="value">0</span>
+          </div>
+        </div>
+        <button id="btnNext" class="primary-btn" type="button">Next Stage</button>
+      </div>
+    </section>
+
+    <!-- Victory Screen -->
+    <section id="overlayVictory" class="overlay hidden">
+      <div class="card">
+        <div class="badge badge-gold">CALIBRATION COMPLETE</div>
+        <h2>Array Online!</h2>
+        <p class="subtitle">All ceramic bolometer stages successfully transmitted clean IR telemetry.</p>
+        <div class="stat-row">
+          <div class="stat">
+            <span class="label">FINAL SCORE</span>
+            <span id="victoryScore" class="value">0</span>
+          </div>
+          <div class="stat">
+            <span class="label">PHOTONS</span>
+            <span id="victoryPhotons" class="value">0/0</span>
+          </div>
+        </div>
+        <button id="btnPlayAgain" class="primary-btn" type="button">Play Again</button>
+      </div>
+    </section>
+
+    <!-- Game Over Screen -->
+    <section id="overlayGameOver" class="overlay hidden">
+      <div class="card">
+        <div class="badge badge-red">THERMAL OVERLOAD</div>
+        <h2>Sensor Offline</h2>
+        <p class="subtitle">The ceramic absorber exceeded critical temperature. Cool down on blue heat-sink pads and dodge pulsed IR beams.</p>
+        <div class="stat-row">
+          <div class="stat">
+            <span class="label">SCORE</span>
+            <span id="overScore" class="value">0</span>
+          </div>
+          <div class="stat">
+            <span class="label">STAGE</span>
+            <span id="overStage" class="value">01/03</span>
+          </div>
+        </div>
+        <button id="btnRetry" class="primary-btn" type="button">Re-ignite Stage</button>
+      </div>
+    </section>
+
+    <!-- Mobile Touch Controls -->
+    <div id="touchControls" class="touch-controls hidden" aria-hidden="true">
+      <div class="touch-left">
+        <button id="tLeft" class="touch-btn" type="button">◀</button>
+        <button id="tRight" class="touch-btn" type="button">▶</button>
+      </div>
+      <div class="touch-right">
+        <button id="tDash" class="touch-btn touch-dash" type="button">⚡</button>
+        <button id="tJump" class="touch-btn touch-jump" type="button">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
