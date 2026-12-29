@@ -8,6 +8,7 @@
   const hud = document.getElementById('hud');
   const hudStage = document.getElementById('hudStage');
   const hudPhotons = document.getElementById('hudPhotons');
+  const hudHeatMap = document.getElementById('hudHeatMap');
   const hudScore = document.getElementById('hudScore');
   const hudTemp = document.getElementById('hudTemp');
   const tempFill = document.getElementById('tempFill');
@@ -563,6 +564,8 @@
     if (!level) return;
     hudStage.textContent = `0${stageIndex + 1}/0${LEVELS.length}`;
     hudPhotons.textContent = `${level.collected}/${level.photons.length}`;
+    const mapped = level.heatSources.filter((h) => h.found).length;
+    hudHeatMap.textContent = `${mapped}/${level.heatSources.length}`;
     hudScore.textContent = `${score}`;
     const t = Math.round(player.temp);
     hudTemp.textContent = `${t}%`;
@@ -999,7 +1002,9 @@
 
     // Goal terminal
     const goalBox = { x: level.goal.x - 24, y: level.goal.y - 16, w: 58, h: 76 };
-    if (aabb(player, goalBox)) {
+    const mappedCount = level.heatSources.filter((h) => h.found).length;
+    const objectiveMet = stageIndex !== 0 || mappedCount >= level.heatSources.length;
+    if (aabb(player, goalBox) && objectiveMet) {
       score += 300 + level.collected * 25;
       sfx.clear();
       spawnParticles(level.goal.x + 12, level.goal.y + 24, 30, '#2dd4bf', 240, 4.5);
@@ -1371,21 +1376,33 @@
 
     // Goal Readout Terminal
     const g = level.goal;
+    const goalMapped = level.heatSources.filter((h) => h.found).length;
+    const goalUnlocked = stageIndex !== 0 || goalMapped >= level.heatSources.length;
+    const gColor = goalUnlocked ? '#2dd4bf' : '#fbbf24';
     ctx.save();
-    ctx.shadowColor = '#2dd4bf';
+    ctx.shadowColor = gColor;
     ctx.shadowBlur = 22;
-    ctx.strokeStyle = '#2dd4bf';
+    ctx.strokeStyle = gColor;
     ctx.lineWidth = 3;
     ctx.strokeRect(g.x - 16, g.y - 12, 48, 72);
-    ctx.fillStyle = 'rgba(45, 212, 191, 0.16)';
+    ctx.fillStyle = goalUnlocked ? 'rgba(45, 212, 191, 0.16)' : 'rgba(251, 191, 36, 0.12)';
     ctx.fillRect(g.x - 14, g.y - 10, 44, 68);
     ctx.restore();
     // Beacon pulse
     const pulse = 0.5 + 0.5 * Math.sin(time * 5);
-    ctx.fillStyle = `rgba(153, 246, 228, ${0.4 + 0.5 * pulse})`;
+    ctx.fillStyle = goalUnlocked
+      ? `rgba(153, 246, 228, ${0.4 + 0.5 * pulse})`
+      : `rgba(251, 191, 36, ${0.35 + 0.4 * pulse})`;
     ctx.beginPath();
     ctx.arc(g.x + 8, g.y + 24, 10 + pulse * 4, 0, Math.PI * 2);
     ctx.fill();
+    if (!goalUnlocked) {
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 11px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`MAP ${goalMapped}/${level.heatSources.length}`, g.x + 8, g.y - 20);
+      ctx.textAlign = 'left';
+    }
 
     // Player dash trail
     for (const tr of player.trail) {
