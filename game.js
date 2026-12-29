@@ -145,6 +145,10 @@
         { x: 540, y: 270 },
         { x: 1300, y: 170 },
       ],
+      heatSources: [
+        { x: 825, y: 260 },
+        { x: 1620, y: 210 },
+      ],
     },
     {
       name: 'Micro-Bridge Cavity',
@@ -185,6 +189,10 @@
         { x: 650, y: 230 },
         { x: 1455, y: 130 },
         { x: 2155, y: 120 },
+      ],
+      heatSources: [
+        { x: 1230, y: 265 },
+        { x: 1760, y: 205 },
       ],
     },
     {
@@ -227,6 +235,10 @@
         { x: 615, y: 220 },
         { x: 1220, y: 160 },
         { x: 2075, y: 120 },
+      ],
+      heatSources: [
+        { x: 960, y: 260 },
+        { x: 1605, y: 245 },
       ],
     },
   ];
@@ -455,6 +467,12 @@
         locked: false,
         hit: false,
       })),
+      heatSources: (src.heatSources || []).map((h) => ({
+        x: h.x,
+        y: h.y,
+        reveal: 0,
+        found: false,
+      })),
       collected: 0,
     };
     player.checkpoint = { ...src.spawn };
@@ -576,6 +594,38 @@
       pl.dy = pl.y - prevY;
       pl.dip *= 0.84;
     }
+
+    // Two-Node Bolometer differential detection of hidden heat sources
+    const nodeAX = player.x - 16;
+    const nodeAY = player.y + player.h / 2 - 2;
+    const nodeBX = player.x + player.w + 16;
+    const nodeBY = player.y + player.h / 2 - 2;
+    let bestA = 0;
+    let bestB = 0;
+    const detectRange = 250;
+
+    for (const hs of level.heatSources) {
+      const distA = Math.hypot(hs.x - nodeAX, hs.y - nodeAY);
+      const distB = Math.hypot(hs.x - nodeBX, hs.y - nodeBY);
+      const sigA = Math.max(0, 1 - distA / detectRange);
+      const sigB = Math.max(0, 1 - distB / detectRange);
+      if (!hs.found) {
+        bestA = Math.max(bestA, sigA);
+        bestB = Math.max(bestB, sigB);
+        const avg = (sigA + sigB) * 0.5;
+        if (avg > 0.32) {
+          hs.reveal = Math.min(1, hs.reveal + dt * (0.45 + avg * 1.1));
+          if (hs.reveal >= 1) {
+            hs.found = true;
+            score += 300;
+            sfx.checkpoint();
+            spawnParticles(hs.x, hs.y, 24, '#fb923c', 200, 4);
+          }
+        }
+      }
+    }
+    player.nodeASignal = bestA;
+    player.nodeBSignal = bestB;
 
     // Update lasers
     for (const l of level.lasers) {
@@ -1247,6 +1297,37 @@
       ctx.fillRect(tr.x, tr.y, player.w, player.h);
     }
 
+    // Hidden Heat Sources (revealed by the two-node bolometer)
+    for (const hs of level.heatSources) {
+      if (hs.reveal <= 0.02 && !hs.found) continue;
+      const alpha = hs.found ? 1 : Math.min(1, hs.reveal * 0.95);
+      const pulse = 0.5 + 0.5 * Math.sin(time * 6 + hs.x * 0.03);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = hs.found ? '#fb923c' : '#fbbf24';
+      ctx.lineWidth = hs.found ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.arc(hs.x, hs.y, 14 + pulse * 8, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (hs.found) {
+        const hg = ctx.createRadialGradient(hs.x, hs.y, 2, hs.x, hs.y, 20);
+        hg.addColorStop(0, '#fef08a');
+        hg.addColorStop(0.45, '#f97316');
+        hg.addColorStop(1, 'rgba(249, 115, 22, 0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.arc(hs.x, hs.y, 20, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.55)';
+        ctx.beginPath();
+        ctx.arc(hs.x, hs.y, 5 + hs.reveal * 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Player: Ceramic Bolometer Character
     const blink = player.invuln > 0 && Math.floor(time * 16) % 2 === 0;
     if (!blink) {
@@ -1325,6 +1406,43 @@
       ctx.fillRect(-5 + eyeX, bodyTop + 11, 3, 5);
       ctx.fillRect(2 + eyeX, bodyTop + 11, 3, 5);
 
+      ctx.restore();
+
+      // Two-Node Differential Bolometer Pair (Node A left, Node B right)
+      const sigA = player.nodeASignal || 0;
+      const sigB = player.nodeBSignal || 0;
+      const nAX = player.x - 16;
+      const nBX = player.x + player.w + 16;
+      const nY = player.y + player.h / 2 - 2 + Math.sin(time * 5) * 2;
+      const colA = sigA > 0.35 ? '#fb923c' : '#38bdf8';
+      const colB = sigB > 0.35 ? '#fb923c' : '#38bdf8';
+
+      ctx.save();
+      // Connecting bridge tether
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(nAX, nY);
+      ctx.lineTo(player.x, nY);
+      ctx.moveTo(player.x + player.w, nY);
+      ctx.lineTo(nBX, nY);
+      ctx.stroke();
+
+      // Node A (Left)
+      ctx.fillStyle = colA;
+      ctx.shadowColor = colA;
+      ctx.shadowBlur = 6 + sigA * 18;
+      ctx.beginPath();
+      ctx.arc(nAX, nY, 4.5 + sigA * 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Node B (Right)
+      ctx.fillStyle = colB;
+      ctx.shadowColor = colB;
+      ctx.shadowBlur = 6 + sigB * 18;
+      ctx.beginPath();
+      ctx.arc(nBX, nY, 4.5 + sigB * 3.5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
