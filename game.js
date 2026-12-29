@@ -141,6 +141,10 @@
       checkpoints: [
         { x: 1065, y: 350 },
       ],
+      assemblies: [
+        { x: 540, y: 270 },
+        { x: 1300, y: 170 },
+      ],
     },
     {
       name: 'Micro-Bridge Cavity',
@@ -176,6 +180,11 @@
       checkpoints: [
         { x: 980, y: 330 },
         { x: 1945, y: 340 },
+      ],
+      assemblies: [
+        { x: 650, y: 230 },
+        { x: 1455, y: 130 },
+        { x: 2155, y: 120 },
       ],
     },
     {
@@ -213,6 +222,11 @@
       checkpoints: [
         { x: 845, y: 320 },
         { x: 1840, y: 260 },
+      ],
+      assemblies: [
+        { x: 615, y: 220 },
+        { x: 1220, y: 160 },
+        { x: 2075, y: 120 },
       ],
     },
   ];
@@ -434,6 +448,13 @@
       })),
       lasers: src.lasers.map((l) => ({ ...l, active: false })),
       checkpoints: src.checkpoints.map((c) => ({ ...c, active: false })),
+      assemblies: (src.assemblies || []).map((a) => ({
+        x: a.x,
+        y: a.y,
+        charge: 0,
+        locked: false,
+        hit: false,
+      })),
       collected: 0,
     };
     player.checkpoint = { ...src.spawn };
@@ -753,6 +774,9 @@
         }
       }
 
+      // Reset hit highlight on assemblies each frame
+      for (const asm of level.assemblies) asm.hit = false;
+
       // Briefly disrupt lasers hit by the radiant beam
       for (const l of level.lasers) {
         if (!l.active) continue;
@@ -767,6 +791,29 @@
           }
         }
       }
+
+      // Charge / lock targetable bolometer assemblies hit by the beam
+      for (const asm of level.assemblies) {
+        if (asm.locked) continue;
+        const ax = asm.x - originX;
+        const ay = asm.y - originY;
+        const proj = ax * bx + ay * by;
+        if (proj > 0 && proj < len) {
+          const perp = Math.abs(ax * by - ay * bx);
+          if (perp < 26) {
+            asm.hit = true;
+            asm.charge = Math.min(1, asm.charge + dt * 1.15);
+            if (asm.charge >= 1) {
+              asm.locked = true;
+              score += 250;
+              sfx.checkpoint();
+              spawnParticles(asm.x, asm.y, 20, '#2dd4bf', 190, 3.8);
+            }
+          }
+        }
+      }
+    } else {
+      for (const asm of level.assemblies) asm.hit = false;
     }
 
     // Collect IR Photons
@@ -783,6 +830,42 @@
         sfx.photon();
         spawnParticles(pt.x, pt.y, 12, '#fbbf24', 140, 3);
       }
+    }
+
+    // Targetable Bolometer Assemblies
+    for (const asm of level.assemblies) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 4 + asm.x * 0.02);
+      ctx.save();
+      ctx.translate(asm.x, asm.y);
+
+      // Outer calibration ring
+      ctx.strokeStyle = asm.locked ? '#2dd4bf' : (asm.hit ? '#fbbf24' : 'rgba(248, 250, 252, 0.35)');
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Charge progress arc
+      if (asm.charge > 0 && !asm.locked) {
+        ctx.strokeStyle = '#2dd4bf';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, -Math.PI / 2, -Math.PI / 2 + asm.charge * Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Ceramic diamond assembly core
+      ctx.rotate(Math.PI / 4);
+      ctx.shadowColor = asm.locked ? '#2dd4bf' : '#fbbf24';
+      ctx.shadowBlur = asm.locked ? 18 : (asm.hit ? 16 : 6 + pulse * 4);
+      ctx.fillStyle = asm.locked ? '#134e4a' : '#1f1614';
+      ctx.fillRect(-10, -10, 20, 20);
+      ctx.strokeStyle = asm.locked ? '#5eead4' : '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-10, -10, 20, 20);
+      ctx.fillStyle = asm.locked ? '#2dd4bf' : '#fde68a';
+      ctx.fillRect(-4, -4, 8, 8);
+      ctx.restore();
     }
 
     // Checkpoints
@@ -1040,6 +1123,42 @@
     // Platforms
     for (const pl of level.platforms) drawPlatform(pl);
 
+    // Targetable Bolometer Assemblies
+    for (const asm of level.assemblies) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 4 + asm.x * 0.02);
+      ctx.save();
+      ctx.translate(asm.x, asm.y);
+
+      // Outer calibration ring
+      ctx.strokeStyle = asm.locked ? '#2dd4bf' : (asm.hit ? '#fbbf24' : 'rgba(248, 250, 252, 0.35)');
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Charge progress arc
+      if (asm.charge > 0 && !asm.locked) {
+        ctx.strokeStyle = '#2dd4bf';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, -Math.PI / 2, -Math.PI / 2 + asm.charge * Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Ceramic diamond assembly core
+      ctx.rotate(Math.PI / 4);
+      ctx.shadowColor = asm.locked ? '#2dd4bf' : '#fbbf24';
+      ctx.shadowBlur = asm.locked ? 18 : (asm.hit ? 16 : 6 + pulse * 4);
+      ctx.fillStyle = asm.locked ? '#134e4a' : '#1f1614';
+      ctx.fillRect(-10, -10, 20, 20);
+      ctx.strokeStyle = asm.locked ? '#5eead4' : '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-10, -10, 20, 20);
+      ctx.fillStyle = asm.locked ? '#2dd4bf' : '#fde68a';
+      ctx.fillRect(-4, -4, 8, 8);
+      ctx.restore();
+    }
+
     // Checkpoints
     for (const cp of level.checkpoints) {
       ctx.fillStyle = '#334155';
@@ -1156,19 +1275,28 @@
       ctx.fillRect(-9, -4 - leftLegY, 6, 5);
       ctx.fillRect(3, -4 - rightLegY, 6, 5);
 
-      // Top thermal probe antenna
+      // Rotating top thermal sensor turret aimed at mouse
+      const originWX = player.x + player.w / 2;
+      const originWY = player.y + 4;
+      const aimAngle = mouse.active
+        ? Math.atan2((mouse.y + camY) - originWY, (mouse.x + camX) - originWX)
+        : (player.facing === 1 ? -0.2 : Math.PI + 0.2);
+      ctx.save();
+      ctx.translate(0, -player.h - 2);
+      ctx.rotate(aimAngle);
       ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(0, -player.h - 2);
-      ctx.lineTo(0, -player.h - 10);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(13, 0);
       ctx.stroke();
-      ctx.fillStyle = glow;
-      ctx.shadowColor = glow;
+      ctx.fillStyle = mouse.down ? '#2dd4bf' : glow;
+      ctx.shadowColor = mouse.down ? '#2dd4bf' : glow;
       ctx.shadowBlur = 10;
       ctx.beginPath();
-      ctx.arc(0, -player.h - 11, 3, 0, Math.PI * 2);
+      ctx.arc(14, 0, 3.2, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
 
       // Ceramic body (slightly raised off feet)
       const bodyTop = -player.h - 2;
