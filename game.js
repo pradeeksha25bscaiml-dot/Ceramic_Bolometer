@@ -871,6 +871,29 @@
           }
         }
       }
+
+      // Reveal hidden heat sources when the radiant sensor beam is aimed at them
+      for (const hs of level.heatSources) {
+        if (hs.found) continue;
+        const hx = hs.x - originX;
+        const hy = hs.y - originY;
+        const proj = hx * bx + hy * by;
+        if (proj > 0 && proj < len) {
+          const perp = Math.abs(hx * by - hy * bx);
+          if (perp < 28) {
+            hs.reveal = Math.min(1, hs.reveal + dt * 1.35);
+            if (Math.random() < 0.3) {
+              spawnParticles(hs.x, hs.y, 1, '#fb923c', 65, 2.5);
+            }
+            if (hs.reveal >= 1) {
+              hs.found = true;
+              score += 300;
+              sfx.checkpoint();
+              spawnParticles(hs.x, hs.y, 24, '#fb923c', 200, 4);
+            }
+          }
+        }
+      }
     } else {
       for (const asm of level.assemblies) asm.hit = false;
     }
