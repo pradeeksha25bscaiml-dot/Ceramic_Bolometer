@@ -119,6 +119,51 @@ body {
   text-align: right;
 }
 
+.progress-pill {
+  gap: 8px;
+}
+
+.mini-track {
+  width: 58px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold), var(--teal));
+  transition: width 0.1s linear;
+}
+
+.aim-arrow {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--gold);
+  line-height: 1;
+  transform-origin: center;
+  transition: transform 0.05s linear;
+}
+
+.status-ok {
+  color: var(--teal) !important;
+}
+
+.status-warm {
+  color: var(--gold) !important;
+}
+
+.status-hot {
+  color: var(--coral) !important;
+}
+
+.status-cool {
+  color: var(--cyan) !important;
+}
+
 .hp-pips {
   display: flex;
   gap: 5px;

@@ -7,10 +7,13 @@
   // UI elements
   const hud = document.getElementById('hud');
   const hudStage = document.getElementById('hudStage');
-  const hudPhotons = document.getElementById('hudPhotons');
   const hudHeatMap = document.getElementById('hudHeatMap');
   const hudScore = document.getElementById('hudScore');
   const hudTemp = document.getElementById('hudTemp');
+  const hudStatus = document.getElementById('hudStatus');
+  const hudAimArrow = document.getElementById('hudAimArrow');
+  const hudAimDeg = document.getElementById('hudAimDeg');
+  const progressFill = document.getElementById('progressFill');
   const tempFill = document.getElementById('tempFill');
   const hpPips = Array.from(document.querySelectorAll('#hpPips .pip'));
 
@@ -586,10 +589,45 @@
   function updateHud() {
     if (!level) return;
     hudStage.textContent = `0${stageIndex + 1}/0${LEVELS.length}`;
-    hudPhotons.textContent = `${level.collected}/${level.photons.length}`;
     const mapped = level.heatSources.filter((h) => h.found).length;
     hudHeatMap.textContent = `${mapped}/${level.heatSources.length}`;
     hudScore.textContent = `${score}`;
+
+    // Level progress bar
+    const prog = Math.max(0, Math.min(100, ((player.x - level.spawn.x) / Math.max(1, level.goal.x - level.spawn.x)) * 100));
+    if (progressFill) progressFill.style.width = `${prog}%`;
+
+    // Sensor direction (angle in degrees + rotating arrow)
+    const originWX = player.x + player.w / 2;
+    const originWY = player.y + 4;
+    const angRad = mouse.active
+      ? Math.atan2((mouse.y + camY) - originWY, (mouse.x + camX) - originWX)
+      : (player.facing === 1 ? 0 : Math.PI);
+    const deg = Math.round(((angRad * 180) / Math.PI + 360) % 360);
+    if (hudAimDeg) hudAimDeg.textContent = `${deg}°`;
+    if (hudAimArrow) hudAimArrow.style.transform = `rotate(${deg}deg)`;
+
+    // Player status indicator
+    if (hudStatus) {
+      let label = 'NOMINAL';
+      let cls = 'value status-ok';
+      if (player.dashTimer > 0) {
+        label = 'DASHING';
+        cls = 'value status-warm';
+      } else if (player.invuln > 0.1) {
+        label = 'SHIELDED';
+        cls = 'value status-cool';
+      } else if (player.temp >= 75) {
+        label = 'OVERHEAT';
+        cls = 'value status-hot';
+      } else if (player.temp >= 48) {
+        label = 'WARM';
+        cls = 'value status-warm';
+      }
+      hudStatus.textContent = label;
+      hudStatus.className = cls;
+    }
+
     const t = Math.round(player.temp);
     hudTemp.textContent = `${t}%`;
     tempFill.style.width = `${Math.max(4, Math.min(100, t))}%`;

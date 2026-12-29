@@ -13,17 +13,21 @@
     <!-- HUD Overlay -->
     <header id="hud" class="hud hidden" aria-live="polite">
       <div class="hud-group">
-        <div class="hud-pill">
+        <div class="hud-pill progress-pill" title="Level Progress">
           <span class="label">STAGE</span>
           <span id="hudStage" class="value">01/03</span>
-        </div>
-        <div class="hud-pill">
-          <span class="label">PHOTONS</span>
-          <span id="hudPhotons" class="value">0/0</span>
+          <div class="mini-track">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
         </div>
         <div class="hud-pill">
           <span class="label">HEAT MAP</span>
           <span id="hudHeatMap" class="value">0/0</span>
+        </div>
+        <div class="hud-pill" title="Sensor Aim Direction">
+          <span class="label">AIM</span>
+          <span id="hudAimArrow" class="aim-arrow">➤</span>
+          <span id="hudAimDeg" class="value">0°</span>
         </div>
         <div class="hud-pill">
           <span class="label">SCORE</span>
@@ -38,6 +42,10 @@
             <div id="tempFill" class="temp-fill"></div>
           </div>
           <span id="hudTemp" class="value temp-val">24%</span>
+        </div>
+        <div class="hud-pill status-pill">
+          <span class="label">STATUS</span>
+          <span id="hudStatus" class="value status-ok">NOMINAL</span>
         </div>
       </div>
 
