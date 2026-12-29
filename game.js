@@ -152,6 +152,11 @@
         { x: 1620, y: 210 },
         { x: 2020, y: 170 },
       ],
+      cracks: [
+        { x: 190, y: 460, w: 48 },
+        { x: 820, y: 350, w: 44 },
+        { x: 1590, y: 270, w: 46 },
+      ],
     },
     {
       name: 'Micro-Bridge Cavity',
@@ -199,6 +204,11 @@
         { x: 1230, y: 265 },
         { x: 1760, y: 205 },
         { x: 2380, y: 170 },
+      ],
+      cracks: [
+        { x: 170, y: 480, w: 46 },
+        { x: 1640, y: 270, w: 48 },
+        { x: 2420, y: 250, w: 50 },
       ],
     },
     {
@@ -248,6 +258,11 @@
         { x: 1395, y: 175 },
         { x: 1605, y: 245 },
         { x: 2560, y: 150 },
+      ],
+      cracks: [
+        { x: 155, y: 500, w: 48 },
+        { x: 1790, y: 260, w: 44 },
+        { x: 2550, y: 240, w: 52 },
       ],
     },
   ];
@@ -482,6 +497,7 @@
         reveal: 0,
         found: false,
       })),
+      cracks: (src.cracks || []).map((c) => ({ ...c })),
       collected: 0,
     };
     player.checkpoint = { ...src.spawn };
@@ -963,6 +979,17 @@
       }
     }
 
+    // Thermal Crack Lines (dangerous kiln fissures)
+    for (const c of level.cracks) {
+      if (player.dashTimer > 0) continue; // Can dash safely over cracks
+      const crackBox = { x: c.x + 4, y: c.y - 8, w: c.w - 8, h: 12 };
+      if (aabb(player, crackBox)) {
+        player.temp += 45;
+        hurtPlayer('crack');
+        return;
+      }
+    }
+
     // Lasers
     for (const l of level.lasers) {
       if (!l.active) continue;
@@ -1205,6 +1232,36 @@
     // Platforms
     for (const pl of level.platforms) drawPlatform(pl);
 
+    // Thermal Crack Lines
+    for (const c of level.cracks) {
+      const pulse = 0.72 + 0.28 * Math.sin(time * 7 + c.x * 0.05);
+      ctx.save();
+      ctx.shadowColor = '#fb923c';
+      ctx.shadowBlur = 12 * pulse;
+      ctx.strokeStyle = `rgba(251, 113, 133, ${0.85 * pulse})`;
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y + 1);
+      ctx.lineTo(c.x + c.w * 0.25, c.y + 10);
+      ctx.lineTo(c.x + c.w * 0.5, c.y + 3);
+      ctx.lineTo(c.x + c.w * 0.75, c.y + 12);
+      ctx.lineTo(c.x + c.w, c.y + 1);
+      ctx.stroke();
+
+      // White-hot inner fissure core
+      ctx.strokeStyle = `rgba(254, 240, 138, ${0.9 * pulse})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(c.x + 2, c.y + 1);
+      ctx.lineTo(c.x + c.w * 0.25, c.y + 9);
+      ctx.lineTo(c.x + c.w * 0.5, c.y + 3);
+      ctx.lineTo(c.x + c.w * 0.75, c.y + 11);
+      ctx.lineTo(c.x + c.w - 2, c.y + 1);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Targetable Bolometer Assemblies
     for (const asm of level.assemblies) {
       const pulse = 0.5 + 0.5 * Math.sin(time * 4 + asm.x * 0.02);
@@ -1252,6 +1309,17 @@
       ctx.shadowBlur = cp.active ? 16 : 0;
       ctx.fill();
       ctx.shadowBlur = 0;
+    }
+
+    // Thermal Crack Lines (dangerous kiln fissures)
+    for (const c of level.cracks) {
+      if (player.dashTimer > 0) continue; // Can dash safely over cracks
+      const crackBox = { x: c.x + 4, y: c.y - 8, w: c.w - 8, h: 12 };
+      if (aabb(player, crackBox)) {
+        player.temp += 45;
+        hurtPlayer('crack');
+        return;
+      }
     }
 
     // Lasers
