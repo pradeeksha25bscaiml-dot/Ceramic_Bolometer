@@ -1018,37 +1018,74 @@
       ctx.fillRect(tr.x, tr.y, player.w, player.h);
     }
 
-    // Player: Ceramic Bolometer Sensor
+    // Player: Ceramic Bolometer Character
     const blink = player.invuln > 0 && Math.floor(time * 16) % 2 === 0;
     if (!blink) {
       const cx = player.x + player.w / 2;
       const cy = player.y + player.h;
       const glow = tempColor(player.temp);
+      const isRunning = player.onGround && Math.abs(player.vx) > 20;
+      const runCycle = isRunning ? Math.sin(time * 18) : 0;
+
       ctx.save();
       ctx.translate(cx, cy);
       ctx.scale(player.squashX, player.squashY);
 
-      // Ceramic body
+      // Subtle grounded shadow on kiln platform
+      if (player.onGround) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 14, 3.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Animated little legs/feet
+      const leftLegY = player.onGround ? Math.max(0, runCycle * 4) : 3;
+      const rightLegY = player.onGround ? Math.max(0, -runCycle * 4) : 1;
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(-9, -4 - leftLegY, 6, 5);
+      ctx.fillRect(3, -4 - rightLegY, 6, 5);
+
+      // Top thermal probe antenna
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -player.h - 2);
+      ctx.lineTo(0, -player.h - 10);
+      ctx.stroke();
+      ctx.fillStyle = glow;
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(0, -player.h - 11, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ceramic body (slightly raised off feet)
+      const bodyTop = -player.h - 2;
       ctx.shadowColor = glow;
       ctx.shadowBlur = 16;
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(-player.w / 2, -player.h, player.w, player.h);
+      ctx.fillRect(-player.w / 2, bodyTop, player.w, player.h - 2);
       ctx.shadowBlur = 0;
+
+      // Subtle terracotta trim at bottom of ceramic tile
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-player.w / 2, bodyTop + player.h - 6, player.w, 4);
 
       // Golden contact pads on sides
       ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-player.w / 2, -player.h + 8, 4, 16);
-      ctx.fillRect(player.w / 2 - 4, -player.h + 8, 4, 16);
+      ctx.fillRect(-player.w / 2 - 2, bodyTop + 7, 5, 14);
+      ctx.fillRect(player.w / 2 - 3, bodyTop + 7, 5, 14);
 
       // Thermal absorber core
       ctx.fillStyle = glow;
-      ctx.fillRect(-8, -player.h + 8, 16, 16);
+      ctx.fillRect(-8, bodyTop + 6, 16, 15);
 
-      // Cute sensor eyes
-      const eyeX = player.facing * 2;
+      // Expressive sensor eyes
+      const eyeX = player.facing * 2.5;
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-5 + eyeX, -player.h + 13, 3, 5);
-      ctx.fillRect(2 + eyeX, -player.h + 13, 3, 5);
+      ctx.fillRect(-5 + eyeX, bodyTop + 11, 3, 5);
+      ctx.fillRect(2 + eyeX, bodyTop + 11, 3, 5);
 
       ctx.restore();
     }
