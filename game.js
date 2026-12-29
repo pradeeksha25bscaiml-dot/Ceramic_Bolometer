@@ -293,6 +293,17 @@
     a: 0.12 + Math.random() * 0.25,
     s: 0.15 + Math.random() * 0.35,
   }));
+  const wind = {
+    active: false,
+    dir: 1,
+    strength: 0,
+    streaks: Array.from({ length: 14 }, () => ({
+      x: Math.random() * VW,
+      y: 40 + Math.random() * (VH - 80),
+      len: 60 + Math.random() * 90,
+      sp: 340 + Math.random() * 220,
+    })),
+  };
 
   const player = {
     x: 0,
@@ -484,6 +495,7 @@
       photons: src.photons.map((pt, i) => ({
         x: pt.x,
         y: pt.y,
+        homeX: pt.x,
         collected: false,
         phase: i * 0.7,
       })),
@@ -658,6 +670,39 @@
     }
     player.nodeASignal = bestA;
     player.nodeBSignal = bestB;
+
+    // Periodic kiln wind gusts pushing lightweight IR photon tokens
+    const windPeriod = 7.5;
+    const windPhase = time % windPeriod;
+    const cycleIdx = Math.floor(time / windPeriod);
+    wind.active = windPhase > 4.6;
+    wind.dir = (cycleIdx % 2 === 0) ? 1 : -1;
+    wind.strength = wind.active ? Math.min(1, (windPhase - 4.6) * 3) : 0;
+
+    if (wind.active) {
+      for (const s of wind.streaks) {
+        s.x += wind.dir * s.sp * dt;
+        if (s.x > VW + 120) s.x = -120;
+        if (s.x < -120) s.x = VW + 120;
+      }
+      // Push lightweight uncollected IR photons across unguarded platforms
+      for (const pt of level.photons) {
+        if (pt.collected) continue;
+        pt.x += wind.dir * 52 * wind.strength * dt;
+        if (pt.x > pt.homeX + 58) pt.x = pt.homeX + 58;
+        if (pt.x < pt.homeX - 58) pt.x = pt.homeX - 58;
+      }
+      // Gentle airborne nudge on player
+      if (!player.onGround && player.dashTimer <= 0) {
+        player.vx += wind.dir * 95 * wind.strength * dt;
+      }
+    } else {
+      // Gently settle photons back toward equilibrium between gusts
+      for (const pt of level.photons) {
+        if (pt.collected) continue;
+        pt.x += (pt.homeX - pt.x) * Math.min(1, dt * 0.7);
+      }
+    }
 
     // Update lasers
     for (const l of level.lasers) {
@@ -1658,6 +1703,25 @@
     ctx.globalAlpha = 1;
 
     ctx.restore();
+
+    // Screen-space wind gust ribbons & indicator
+    if (mode === 'playing' && wind.active) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(253, 230, 138, ${0.22 * wind.strength})`;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      for (const s of wind.streaks) {
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x + wind.dir * s.len, s.y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.9)';
+      ctx.font = 'bold 12px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(wind.dir > 0 ? 'KILN GUST ▶' : '◀ KILN GUST', VW / 2, 74);
+      ctx.restore();
+    }
   }
 
   function loop(ts) {
