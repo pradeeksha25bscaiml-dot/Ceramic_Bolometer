@@ -88,6 +88,7 @@
         });
       },
       cool() { tone(900, 0.06, 'sine', 0.025, 600); },
+      scan() { tone(520, 0.08, 'sine', 0.035, 760); },
     };
   })();
 
@@ -270,6 +271,36 @@
     jumpPressed: false,
     dashPressed: false,
   };
+
+  // Mouse Radiant Sensor State
+  const mouse = {
+    x: VW * 0.65,
+    y: VH * 0.45,
+    down: false,
+    active: false,
+    scanTick: 0,
+    beamLength: 240,
+  };
+
+  function updateMousePos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = VW / rect.width;
+    const scaleY = VH / rect.height;
+    mouse.x = Math.max(0, Math.min(VW, (e.clientX - rect.left) * scaleX));
+    mouse.y = Math.max(0, Math.min(VH, (e.clientY - rect.top) * scaleY));
+    mouse.active = true;
+  }
+
+  canvas.addEventListener('pointermove', updateMousePos);
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || mode !== 'playing') return;
+    updateMousePos(e);
+    mouse.down = true;
+    sfx.scan();
+  });
+  window.addEventListener('pointerup', () => {
+    mouse.down = false;
+  });
 
   function handleKey(e, down) {
     const k = e.code;
@@ -680,6 +711,62 @@
     if (player.y > level.height + 60) {
       hurtPlayer('fall');
       return;
+    }
+
+    // Radiant Sensor (mouse aim + click to fire IR scan beam)
+    if (mouse.down && player.temp < 95) {
+      const originX = player.x + player.w / 2;
+      const originY = player.y + player.h / 2 - 4;
+      const targetWX = mouse.x + camX;
+      const targetWY = mouse.y + camY;
+      const angle = Math.atan2(targetWY - originY, targetWX - originX);
+      const bx = Math.cos(angle);
+      const by = Math.sin(angle);
+      const len = mouse.beamLength;
+
+      player.temp = Math.min(98, player.temp + 8 * dt);
+      mouse.scanTick += dt;
+      if (mouse.scanTick > 0.12) {
+        mouse.scanTick = 0;
+        const tipX = originX + bx * (len * 0.85);
+        const tipY = originY + by * (len * 0.85);
+        spawnParticles(tipX, tipY, 2, '#fbbf24', 70, 2.2);
+      }
+
+      // Harvest IR photons along the radiant sensor beam
+      for (const pt of level.photons) {
+        if (pt.collected) continue;
+        const px = pt.x - originX;
+        const py = pt.y - originY;
+        const proj = px * bx + py * by;
+        if (proj > 0 && proj < len) {
+          const perp = Math.abs(px * by - py * bx);
+          if (perp < 22) {
+            pt.collected = true;
+            level.collected += 1;
+            totalPhotonsCollected += 1;
+            score += 100;
+            player.temp = Math.min(96, player.temp + 3);
+            sfx.photon();
+            spawnParticles(pt.x, pt.y, 12, '#fbbf24', 140, 3);
+          }
+        }
+      }
+
+      // Briefly disrupt lasers hit by the radiant beam
+      for (const l of level.lasers) {
+        if (!l.active) continue;
+        const lx = l.x + l.w / 2 - originX;
+        const ly = l.y + l.h / 2 - originY;
+        const proj = lx * bx + ly * by;
+        if (proj > 0 && proj < len) {
+          const perp = Math.abs(lx * by - ly * bx);
+          if (perp < 28) {
+            l.active = false;
+            spawnParticles(l.x + l.w / 2, l.y + l.h / 2, 4, '#2dd4bf', 110, 2.5);
+          }
+        }
+      }
     }
 
     // Collect IR Photons
@@ -1110,6 +1197,72 @@
       ctx.fillRect(-5 + eyeX, bodyTop + 11, 3, 5);
       ctx.fillRect(2 + eyeX, bodyTop + 11, 3, 5);
 
+      ctx.restore();
+    }
+
+    // Aimable Radiant Sensor Beam & Reticle
+    if (mode === 'playing' && mouse.active) {
+      const originX = player.x + player.w / 2;
+      const originY = player.y + player.h / 2 - 4;
+      const targetWX = mouse.x + camX;
+      const targetWY = mouse.y + camY;
+      const angle = Math.atan2(targetWY - originY, targetWX - originX);
+      const len = mouse.beamLength;
+      const endX = originX + Math.cos(angle) * len;
+      const endY = originY + Math.sin(angle) * len;
+
+      ctx.save();
+      if (mouse.down) {
+        // Active radiant scan beam
+        const beamGrad = ctx.createLinearGradient(originX, originY, endX, endY);
+        beamGrad.addColorStop(0, 'rgba(251, 191, 36, 0.85)');
+        beamGrad.addColorStop(0.6, 'rgba(45, 212, 191, 0.5)');
+        beamGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+        ctx.strokeStyle = beamGrad;
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 251, 235, 0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+      } else {
+        // Subtle dashed aim sightline
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
+        ctx.setLineDash([5, 7]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.lineTo(targetWX, targetWY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Mouse target reticle
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = mouse.down ? '#2dd4bf' : 'rgba(251, 191, 36, 0.78)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(targetWX, targetWY, mouse.down ? 12 : 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(targetWX - 14, targetWY);
+      ctx.lineTo(targetWX - 6, targetWY);
+      ctx.moveTo(targetWX + 6, targetWY);
+      ctx.lineTo(targetWX + 14, targetWY);
+      ctx.moveTo(targetWX, targetWY - 14);
+      ctx.lineTo(targetWX, targetWY - 6);
+      ctx.moveTo(targetWX, targetWY + 6);
+      ctx.lineTo(targetWX, targetWY + 14);
+      ctx.stroke();
       ctx.restore();
     }
 
