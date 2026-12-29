@@ -67,7 +67,10 @@
         btnMute.textContent = muted ? '🔇' : '🔊';
         return muted;
       },
-      jump() { tone(240, 0.12, 'triangle', 0.09, 520); },
+      jump() {
+        tone(340, 0.08, 'triangle', 0.09, 640);
+        tone(880, 0.14, 'sine', 0.055, 1180);
+      },
       dash() { tone(420, 0.16, 'sawtooth', 0.05, 160); },
       photon() {
         tone(660, 0.09, 'sine', 0.08, 990);
@@ -226,6 +229,7 @@
   let camY = 0;
   let shake = 0;
   let particles = [];
+  let pings = [];
   let bgStars = Array.from({ length: 48 }, () => ({
     x: Math.random() * 1400,
     y: Math.random() * 540,
@@ -494,6 +498,17 @@
       p.vy += 420 * dt;
     }
 
+    // Update jump ping rings
+    for (let i = pings.length - 1; i >= 0; i--) {
+      const pg = pings[i];
+      pg.life -= dt;
+      if (pg.life <= 0) {
+        pings.splice(i, 1);
+        continue;
+      }
+      pg.r += 110 * dt;
+    }
+
     if (mode !== 'playing' || !level) return;
 
     // Update moving platforms & bridge dips
@@ -581,6 +596,14 @@
       player.squashX = 0.74;
       player.squashY = 1.3;
       sfx.jump();
+      pings.push({
+        x: player.x + player.w / 2,
+        y: player.y + player.h,
+        r: 8,
+        life: 0.32,
+        maxLife: 0.32,
+        color: tempColor(player.temp),
+      });
       spawnParticles(player.x + player.w / 2, player.y + player.h, 6, '#38bdf8', 90, 2.5);
     }
 
@@ -1087,6 +1110,19 @@
       ctx.fillRect(-5 + eyeX, bodyTop + 11, 3, 5);
       ctx.fillRect(2 + eyeX, bodyTop + 11, 3, 5);
 
+      ctx.restore();
+    }
+
+    // Jump ping rings
+    for (const pg of pings) {
+      const a = Math.max(0, pg.life / pg.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a * 0.85;
+      ctx.strokeStyle = pg.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(pg.x, pg.y, pg.r, pg.r * 0.35, 0, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
 
