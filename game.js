@@ -18,12 +18,16 @@
   const hpPips = Array.from(document.querySelectorAll('#hpPips .pip'));
 
   const overlayTitle = document.getElementById('overlayTitle');
+  const overlayPause = document.getElementById('overlayPause');
   const overlayClear = document.getElementById('overlayClear');
   const overlayVictory = document.getElementById('overlayVictory');
   const overlayGameOver = document.getElementById('overlayGameOver');
   const touchControls = document.getElementById('touchControls');
 
   const btnStart = document.getElementById('btnStart');
+  const btnPause = document.getElementById('btnPause');
+  const btnResume = document.getElementById('btnResume');
+  const btnPauseRestart = document.getElementById('btnPauseRestart');
   const btnNext = document.getElementById('btnNext');
   const btnPlayAgain = document.getElementById('btnPlayAgain');
   const btnRetry = document.getElementById('btnRetry');
@@ -396,8 +400,13 @@
     if (['ShiftLeft', 'ShiftRight', 'KeyX', 'KeyK'].includes(k)) {
       if (down) keys.dashPressed = true;
     }
-    if (down && k === 'KeyR' && mode === 'playing') {
+    if (down && (k === 'KeyP' || k === 'Escape')) {
+      if (mode === 'playing') setMode('paused');
+      else if (mode === 'paused') setMode('playing');
+    }
+    if (down && k === 'KeyR' && (mode === 'playing' || mode === 'paused')) {
       loadStage(stageIndex, false);
+      setMode('playing');
     }
     if (down && k === 'KeyM') {
       sfx.toggleMute();
@@ -463,14 +472,27 @@
     setMode('playing');
   });
 
+  btnPause.addEventListener('click', () => {
+    if (mode === 'playing') setMode('paused');
+    else if (mode === 'paused') setMode('playing');
+  });
+  btnResume.addEventListener('click', () => setMode('playing'));
+  btnPauseRestart.addEventListener('click', () => {
+    loadStage(stageIndex, false);
+    setMode('playing');
+  });
   btnMute.addEventListener('click', () => sfx.toggleMute());
   btnRestart.addEventListener('click', () => {
-    if (mode === 'playing') loadStage(stageIndex, false);
+    if (mode === 'playing' || mode === 'paused') {
+      loadStage(stageIndex, false);
+      setMode('playing');
+    }
   });
 
   function setMode(next) {
     mode = next;
     overlayTitle.classList.toggle('hidden', next !== 'title');
+    overlayPause.classList.toggle('hidden', next !== 'paused');
     overlayClear.classList.toggle('hidden', next !== 'clear');
     overlayVictory.classList.toggle('hidden', next !== 'victory');
     overlayGameOver.classList.toggle('hidden', next !== 'gameover');

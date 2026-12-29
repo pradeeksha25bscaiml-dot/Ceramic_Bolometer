@@ -58,6 +58,7 @@
             <span class="pip active"></span>
           </div>
         </div>
+        <button id="btnPause" class="icon-btn" type="button" title="Pause Game (P / Esc)" aria-label="Pause game">⏸</button>
         <button id="btnMute" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle sound">🔊</button>
         <button id="btnRestart" class="icon-btn" type="button" title="Restart Stage (R)" aria-label="Restart stage">↻</button>
       </div>
@@ -117,6 +118,17 @@
           <span class="play-icon">▶</span> Play Game
         </button>
         <div class="title-footer">3 Handcrafted Stages · Press <kbd>M</kbd> to Mute</div>
+      </div>
+    </section>
+
+    <!-- Pause Screen -->
+    <section id="overlayPause" class="overlay hidden">
+      <div class="card">
+        <div class="badge badge-gold">PAUSED</div>
+        <h2>Kiln Chamber Paused</h2>
+        <p class="subtitle">Take a breather before resuming your thermal scan.</p>
+        <button id="btnResume" class="primary-btn" type="button">Resume Game</button>
+        <button id="btnPauseRestart" class="primary-btn" style="margin-top: 10px; background: rgba(148,163,184,0.2); color: #f1f5f9; box-shadow: none;" type="button">Restart Stage</button>
       </div>
     </section>
 
