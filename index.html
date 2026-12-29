@@ -52,20 +52,59 @@
     </header>
 
     <!-- Title Screen -->
-    <section id="overlayTitle" class="overlay">
+    <section id="overlayTitle" class="overlay title-overlay">
       <div class="card title-card">
-        <div class="badge">THERMAL ARRAY SIM</div>
-        <h1>CERAMIC<br /><span>BOLOMETER</span></h1>
+        <div class="hero-emblem" aria-hidden="true">
+          <span class="ring r1"></span>
+          <span class="ring r2"></span>
+          <div class="chip">
+            <span class="pad left"></span>
+            <span class="core"></span>
+            <span class="pad right"></span>
+          </div>
+        </div>
+
+        <div class="badge">THERMAL ARRAY PLATFORMER</div>
+        <h1 class="hero-title">CERAMIC<br /><span>BOLOMETER</span></h1>
         <p class="subtitle">
-          Absorb infrared photons, surf suspended micro-bridges, cool down on heat sinks, and deliver your thermal signal to the readout terminal.
+          Guide your suspended ceramic sensor across micro-bridges, absorb infrared photons, and transmit clean telemetry to the readout terminal.
         </p>
+
+        <div class="instructions-row">
+          <div class="inst-item">
+            <span class="inst-icon icon-gold">●</span>
+            <div>
+              <strong>IR Photons</strong>
+              <small>+100 score, slight ΔT</small>
+            </div>
+          </div>
+          <div class="inst-item">
+            <span class="inst-icon icon-cyan">❄</span>
+            <div>
+              <strong>Heat Sinks</strong>
+              <small>Cool down your core</small>
+            </div>
+          </div>
+          <div class="inst-item">
+            <span class="inst-icon icon-coral">⚡</span>
+            <div>
+              <strong>Lasers &amp; Heat</strong>
+              <small>Dash through or dodge</small>
+            </div>
+          </div>
+        </div>
+
         <div class="controls-grid">
-          <div><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd><span>Move</span></div>
+          <div><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd><span>Move</span></div>
           <div><kbd>W</kbd><kbd>↑</kbd><kbd>Space</kbd><span>Jump</span></div>
-          <div><kbd>Shift</kbd> or <kbd>X</kbd><span>Thermal Dash</span></div>
+          <div><kbd>Shift</kbd> / <kbd>X</kbd><span>Thermal Dash</span></div>
           <div><kbd>R</kbd><span>Restart Stage</span></div>
         </div>
-        <button id="btnStart" class="primary-btn" type="button">Power On Sensor</button>
+
+        <button id="btnStart" class="primary-btn play-btn" type="button">
+          <span class="play-icon">▶</span> Play Game
+        </button>
+        <div class="title-footer">3 Handcrafted Stages · Press <kbd>M</kbd> to Mute</div>
       </div>
     </section>
 
