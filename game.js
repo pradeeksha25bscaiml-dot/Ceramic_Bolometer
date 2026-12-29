@@ -93,6 +93,15 @@
       },
       cool() { tone(900, 0.06, 'sine', 0.025, 600); },
       scan() { tone(520, 0.08, 'sine', 0.035, 760); },
+      heatLock() {
+        tone(587.33, 0.14, 'triangle', 0.09, 880);
+        setTimeout(() => tone(880, 0.22, 'sine', 0.07, 1174.66), 75);
+      },
+      crack() {
+        tone(140, 0.18, 'sawtooth', 0.11, 55);
+        tone(920, 0.09, 'square', 0.03, 300);
+      },
+      wind() { tone(190, 0.45, 'sine', 0.03, 120); },
     };
   })();
 
@@ -292,6 +301,7 @@
   let shake = 0;
   let particles = [];
   let pings = [];
+  let floats = [];
   let bgStars = Array.from({ length: 48 }, () => ({
     x: Math.random() * 1400,
     y: Math.random() * 540,
@@ -547,6 +557,10 @@
     player.squashY = 1;
   }
 
+  function spawnFloat(x, y, text, color = '#fbbf24') {
+    floats.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+  }
+
   function spawnParticles(x, y, count, color, speed = 160, size = 3.5) {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -664,6 +678,26 @@
       pg.r += 110 * dt;
     }
 
+    // Update floating feedback texts
+    for (let i = floats.length - 1; i >= 0; i--) {
+      const f = floats[i];
+      f.life -= dt;
+      if (f.life <= 0) {
+        floats.splice(i, 1);
+        continue;
+      }
+      f.y -= 42 * dt;
+    }
+
+    // Ambient sparks from glowing thermal crack lines
+    if (mode === 'playing' && level && level.cracks) {
+      for (const c of level.cracks) {
+        if (Math.random() < dt * 3.5) {
+          spawnParticles(c.x + Math.random() * c.w, c.y + 2, 1, '#fb923c', 55, 2.2);
+        }
+      }
+    }
+
     if (mode !== 'playing' || !level) return;
 
     // Update moving platforms & bridge dips
@@ -716,7 +750,9 @@
     const windPeriod = 7.5;
     const windPhase = time % windPeriod;
     const cycleIdx = Math.floor(time / windPeriod);
+    const wasWind = wind.active;
     wind.active = windPhase > 4.6;
+    if (wind.active && !wasWind) sfx.wind();
     wind.dir = (cycleIdx % 2 === 0) ? 1 : -1;
     wind.strength = wind.active ? Math.min(1, (windPhase - 4.6) * 3) : 0;
 
@@ -976,6 +1012,7 @@
               score += 250;
               sfx.checkpoint();
               spawnParticles(asm.x, asm.y, 20, '#2dd4bf', 190, 3.8);
+              spawnFloat(asm.x, asm.y - 24, '+250 LOCKED', '#2dd4bf');
             }
           }
         }
@@ -997,8 +1034,9 @@
             if (hs.reveal >= 1) {
               hs.found = true;
               score += 300;
-              sfx.checkpoint();
+              sfx.heatLock();
               spawnParticles(hs.x, hs.y, 24, '#fb923c', 200, 4);
+              spawnFloat(hs.x, hs.y - 22, '+300 MAPPED', '#fb923c');
             }
           }
         }
@@ -1078,6 +1116,8 @@
       const crackBox = { x: c.x + 4, y: c.y - 8, w: c.w - 8, h: 12 };
       if (aabb(player, crackBox)) {
         player.temp += 45;
+        sfx.crack();
+        spawnFloat(player.x + player.w / 2, player.y - 10, 'CRACK!', '#fb7185');
         hurtPlayer('crack');
         return;
       }
@@ -1412,6 +1452,8 @@
       const crackBox = { x: c.x + 4, y: c.y - 8, w: c.w - 8, h: 12 };
       if (aabb(player, crackBox)) {
         player.temp += 45;
+        sfx.crack();
+        spawnFloat(player.x + player.w / 2, player.y - 10, 'CRACK!', '#fb7185');
         hurtPlayer('crack');
         return;
       }
@@ -1729,6 +1771,20 @@
       ctx.beginPath();
       ctx.ellipse(pg.x, pg.y, pg.r, pg.r * 0.35, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // Floating visual feedback text
+    for (const f of floats) {
+      const a = Math.max(0, f.life / f.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = f.color;
+      ctx.font = 'bold 13px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = f.color;
+      ctx.shadowBlur = 8;
+      ctx.fillText(f.text, f.x, f.y);
       ctx.restore();
     }
 
