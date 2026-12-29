@@ -21,7 +21,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 25%, #111b33 0%, var(--bg-deep) 75%);
+  background: radial-gradient(circle at 50% 35%, #2b140d 0%, #0d0706 78%);
   color: var(--text);
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   user-select: none;
@@ -42,7 +42,7 @@ body {
   height: 100%;
   display: block;
   object-fit: contain;
-  background: #070b14;
+  background: #120907;
 }
 
 /* HUD */

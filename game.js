@@ -736,39 +736,104 @@
   }
 
   function drawBackground() {
+    // Deep pottery kiln chamber gradient
     const grad = ctx.createLinearGradient(0, 0, 0, VH);
-    grad.addColorStop(0, '#091124');
-    grad.addColorStop(1, '#050811');
+    grad.addColorStop(0, '#140a08');
+    grad.addColorStop(0.55, '#1f0e0a');
+    grad.addColorStop(1, '#2d120a');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, VW, VH);
 
-    // Subtle wafer grid parallax
-    const gridSize = 48;
-    const ox = -((camX * 0.3) % gridSize);
-    const oy = -((camY * 0.3) % gridSize);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = ox; x < VW; x += gridSize) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, VH);
+    // Parallax firebrick courses
+    const bw = 64;
+    const bh = 28;
+    const brickOx = -((camX * 0.2) % (bw * 2));
+    const brickOy = -((camY * 0.15) % (bh * 2));
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.lineWidth = 1.5;
+    for (let row = -1; row < Math.ceil(VH / bh) + 2; row++) {
+      const y = row * bh + brickOy;
+      const offset = (row % 2 === 0) ? 0 : bw / 2;
+      for (let col = -2; col < Math.ceil(VW / bw) + 3; col++) {
+        const x = col * bw + offset + brickOx;
+        const shade = ((row * 7 + col * 13) & 3) * 0.015;
+        ctx.fillStyle = `rgba(92, 46, 32, ${0.14 + shade})`;
+        ctx.fillRect(x + 1, y + 1, bw - 2, bh - 2);
+        ctx.strokeRect(x, y, bw, bh);
+      }
     }
-    for (let y = oy; y < VH; y += gridSize) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(VW, y);
-    }
-    ctx.stroke();
 
-    // Floating IR bokeh particles
+    // Parallax arched kiln chamber pillars & glowing furnaces
+    const baySpacing = 320;
+    const bayStart = -((camX * 0.35) % baySpacing) - baySpacing;
+    for (let bx = bayStart; bx < VW + baySpacing; bx += baySpacing) {
+      const furnaceX = bx + 110;
+      const furnaceW = 110;
+      const furnaceY = 250;
+      const furnaceH = 290;
+      const flicker = 0.85 + 0.15 * Math.sin(time * 5.2 + bx * 0.03) * Math.sin(time * 11.7 + bx);
+
+      // Warm radial glow radiating from each furnace bay
+      const glow = ctx.createRadialGradient(
+        furnaceX + furnaceW / 2, furnaceY + 120, 12,
+        furnaceX + furnaceW / 2, furnaceY + 120, 210
+      );
+      glow.addColorStop(0, `rgba(255, 145, 45, ${0.38 * flicker})`);
+      glow.addColorStop(0.5, `rgba(217, 70, 20, ${0.18 * flicker})`);
+      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(furnaceX - 180, furnaceY - 120, furnaceW + 360, 440);
+
+      // Dark stone archway frame
+      ctx.fillStyle = '#120806';
+      ctx.beginPath();
+      ctx.moveTo(furnaceX - 18, VH);
+      ctx.lineTo(furnaceX - 18, furnaceY + 55);
+      ctx.arc(furnaceX + furnaceW / 2, furnaceY + 55, furnaceW / 2 + 18, Math.PI, 0, false);
+      ctx.lineTo(furnaceX + furnaceW + 18, VH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Inner glowing furnace cavity
+      const fg = ctx.createLinearGradient(0, furnaceY, 0, VH);
+      fg.addColorStop(0, `rgba(255, 195, 70, ${0.9 * flicker})`);
+      fg.addColorStop(0.35, `rgba(234, 88, 12, ${0.85 * flicker})`);
+      fg.addColorStop(1, '#3b0d06');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(furnaceX, VH);
+      ctx.lineTo(furnaceX, furnaceY + 55);
+      ctx.arc(furnaceX + furnaceW / 2, furnaceY + 55, furnaceW / 2, Math.PI, 0, false);
+      ctx.lineTo(furnaceX + furnaceW, VH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Furnace grate bars
+      ctx.fillStyle = '#140907';
+      for (let gx = furnaceX + 20; gx < furnaceX + furnaceW - 10; gx += 22) {
+        ctx.fillRect(gx, furnaceY + 42, 6, furnaceH);
+      }
+      ctx.fillRect(furnaceX, furnaceY + 115, furnaceW, 7);
+    }
+
+    // Rising kiln embers
     for (const s of bgStars) {
       const sx = (s.x - camX * s.s + 1400) % 1400;
-      const sy = (s.y - camY * s.s * 0.4 + 540) % 540;
+      const sy = (s.y - time * (18 + s.s * 34) - camY * s.s * 0.25 + 5400) % 540;
       if (sx > VW + 10) continue;
-      ctx.fillStyle = `rgba(251, 191, 36, ${s.a * (0.7 + 0.3 * Math.sin(time * 2 + s.x))})`;
+      const pulse = 0.65 + 0.35 * Math.sin(time * 3.5 + s.x);
+      ctx.fillStyle = `rgba(255, 168, 52, ${(s.a + 0.14) * pulse})`;
       ctx.beginPath();
       ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Subtle bottom floor heat haze
+    const haze = ctx.createLinearGradient(0, VH - 90, 0, VH);
+    haze.addColorStop(0, 'rgba(234, 88, 12, 0)');
+    haze.addColorStop(1, 'rgba(234, 88, 12, 0.22)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, VH - 90, VW, 90);
   }
 
   function drawPlatform(pl) {
@@ -776,37 +841,42 @@
     const y = pl.y + pl.dip;
 
     if (pl.type === 'bridge') {
-      // Golden suspended micro-bridge legs
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
-      ctx.lineWidth = 2;
+      // Forged brass micro-bridge supports
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(x + 12, y + pl.h);
-      ctx.lineTo(x + 2, y + pl.h + 18);
+      ctx.lineTo(x + 2, y + pl.h + 20);
       ctx.moveTo(x + pl.w - 12, y + pl.h);
-      ctx.lineTo(x + pl.w - 2, y + pl.h + 18);
+      ctx.lineTo(x + pl.w - 2, y + pl.h + 20);
       ctx.stroke();
 
-      ctx.fillStyle = '#334155';
+      // Dark stoneware bridge slab
+      ctx.fillStyle = '#1b1412';
       ctx.fillRect(x, y, pl.w, pl.h);
-      ctx.fillStyle = '#fbbf24';
+      // Warm glazed ceramic rim
+      ctx.fillStyle = '#d97706';
       ctx.fillRect(x, y, pl.w, 4);
+      ctx.fillStyle = 'rgba(254, 215, 170, 0.25)';
+      ctx.fillRect(x, y + 4, pl.w, 2);
     } else if (pl.type === 'cool') {
-      ctx.fillStyle = '#0c4a6e';
+      // Dark celadon-glazed cooling vent slab
+      ctx.fillStyle = '#0f1f26';
       ctx.fillRect(x, y, pl.w, pl.h);
       ctx.fillStyle = '#38bdf8';
       ctx.fillRect(x, y, pl.w, 5);
       // Cooling fins
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
       for (let fx = x + 10; fx < x + pl.w - 10; fx += 18) {
         ctx.fillRect(fx, y + 8, 6, pl.h - 10);
       }
     } else if (pl.type === 'hot') {
-      ctx.fillStyle = '#4c0519';
+      // Molten kiln-element filament platform
+      ctx.fillStyle = '#2b0907';
       ctx.fillRect(x, y, pl.w, pl.h);
       ctx.fillStyle = '#fb7185';
       ctx.fillRect(x, y, pl.w, 5);
-      // Glowing filament coils
-      ctx.strokeStyle = '#fda4af';
+      ctx.strokeStyle = '#fdba74';
       ctx.lineWidth = 2;
       ctx.beginPath();
       for (let fx = x + 10; fx < x + pl.w - 10; fx += 16) {
@@ -815,28 +885,36 @@
       }
       ctx.stroke();
     } else if (pl.type === 'moving') {
-      ctx.fillStyle = '#1e293b';
+      // Dark kiln-car shuttle
+      ctx.fillStyle = '#191413';
       ctx.fillRect(x, y, pl.w, pl.h);
       ctx.fillStyle = '#2dd4bf';
       ctx.fillRect(x, y, pl.w, 4);
-      ctx.strokeStyle = 'rgba(45, 212, 191, 0.5)';
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
       ctx.strokeRect(x + 1, y + 1, pl.w - 2, pl.h - 2);
     } else {
-      // Solid ceramic wafer substrate
-      ctx.fillStyle = '#1e293b';
+      // Dark basalt & speckled ceramic kiln-shelf platform
+      ctx.fillStyle = '#18110f';
       ctx.fillRect(x, y, pl.w, pl.h);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(x, y, pl.w, 5);
-      // Micro-circuit traces
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-      ctx.lineWidth = 1.5;
-      for (let tx = x + 22; tx < x + pl.w - 16; tx += 46) {
-        ctx.beginPath();
-        ctx.moveTo(tx, y + 5);
-        ctx.lineTo(tx, y + Math.min(pl.h, 32));
-        ctx.lineTo(tx + 14, y + Math.min(pl.h, 32));
-        ctx.stroke();
+
+      // Subtle ceramic glaze top cap
+      ctx.fillStyle = '#7c4a32';
+      ctx.fillRect(x, y, pl.w, 6);
+      ctx.fillStyle = 'rgba(255, 214, 170, 0.28)';
+      ctx.fillRect(x, y, pl.w, 2);
+
+      // Speckled stoneware texture along the dark shelf face
+      ctx.fillStyle = 'rgba(214, 158, 122, 0.12)';
+      for (let sx = x + 10; sx < x + pl.w - 10; sx += 26) {
+        ctx.fillRect(sx, y + 14, 4, 3);
+        if (pl.h > 40) {
+          ctx.fillRect(sx + 10, y + 30, 3, 3);
+        }
       }
+
+      // Warm underside bounce light from furnaces
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.16)';
+      ctx.fillRect(x, y + pl.h - 3, pl.w, 3);
     }
   }
 
